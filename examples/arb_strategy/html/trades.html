@@ -1,0 +1,1908 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>交易记录 - Polymarket 趋势策略</title>
+    <style>
+        :root {
+            --bg: #0c0e14;
+            --bg2: #12151c;
+            --bg3: #1a1e27;
+            --border: #252a34;
+            --text: #e4e8ef;
+            --text2: #6b7280;
+            --green: #00c853;
+            --green-bg: rgba(0,200,83,0.15);
+            --red: #ff5252;
+            --red-bg: rgba(255,82,82,0.15);
+            --yellow: #ffc107;
+            --blue: #2196f3;
+            --blue-bg: rgba(33,150,243,0.15);
+            --purple: #9c27b0;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); font-size: 14px; min-height: 100vh; }
+        
+        /* 与主页面(frontend.html)保持一致，避免 tab 位置切换时跳动 */
+        .app { max-width: 1800px; margin: 0 auto; padding: 16px; }
+        
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            margin-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .header-left { display: flex; align-items: center; gap: 24px; }
+        .logo { font-size: 16px; font-weight: 700; }
+        .logo span { color: var(--yellow); }
+
+        .header-nav { display: flex; gap: 4px; }
+        .nav-link {
+            padding: 6px 14px;
+            background: var(--bg3);
+            border-radius: 4px;
+            color: var(--text2);
+            text-decoration: none;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+        .nav-link:hover { background: var(--bg2); color: var(--text); }
+        .nav-link.active { background: var(--yellow); color: var(--bg); font-weight: 600; }
+
+        /* 作为 iframe 嵌入到主页面时：隐藏自身 header，只展示内容区 */
+        html.embedded header { display: none; }
+        html.embedded .app { padding: 0; max-width: 100%; }
+        html.embedded body { background: transparent; }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        
+        .stat-card {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .stat-card .icon { font-size: 24px; margin-bottom: 8px; }
+        .stat-card .value {
+            font-size: 28px;
+            font-weight: 700;
+            color: var(--text);
+            margin-bottom: 4px;
+        }
+        .stat-card .value.positive { color: var(--green); }
+        .stat-card .value.negative { color: var(--red); }
+        .stat-card .label {
+            font-size: 12px;
+            color: var(--text2);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .panel {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 20px;
+            background: var(--bg3);
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .panel-title {
+            font-size: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .panel-actions { display: flex; gap: 8px; }
+        
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--bg3);
+            color: var(--text);
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn:hover { background: var(--border); }
+        .btn.danger { background: var(--red); border-color: var(--red); }
+        .btn.danger:hover { background: #d32f2f; }
+        
+        .filter-bar {
+            display: flex;
+            gap: 12px;
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+        
+        .filter-btn {
+            padding: 6px 12px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: transparent;
+            color: var(--text2);
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .filter-btn:hover { background: var(--bg3); color: var(--text); }
+        .filter-btn.active { background: var(--yellow); border-color: var(--yellow); color: var(--bg); font-weight: 600; }
+        
+        .trades-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .trades-table th {
+            padding: 12px 16px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text2);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg);
+        }
+        
+        .trades-table td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+            font-size: 13px;
+            vertical-align: middle;
+        }
+        
+        .trades-table tr:hover { background: var(--bg3); }
+        
+        /* 可排序列 */
+        .trades-table th.sortable {
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+        }
+        .trades-table th.sortable:hover {
+            background: var(--bg3);
+        }
+        .sort-icon {
+            font-size: 10px;
+            color: var(--text2);
+            margin-left: 4px;
+        }
+        .sort-icon.asc, .sort-icon.desc {
+            color: var(--yellow);
+        }
+        
+        /* 真实交易行高亮 */
+        .trades-table tr[style*="rgba(156,39,176"] { border-left: 3px solid var(--purple); }
+        
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .badge.up { background: var(--green-bg); color: var(--green); }
+        .badge.down { background: var(--red-bg); color: var(--red); }
+        
+        /* 市场链接样式 */
+        .market-link {
+            color: var(--text);
+            text-decoration: underline;
+            text-decoration-color: var(--text2);
+            text-underline-offset: 2px;
+            transition: all 0.2s ease;
+        }
+        .market-link:hover {
+            color: var(--blue);
+            text-decoration-color: var(--blue);
+        }
+        .badge.holding { background: var(--blue-bg); color: var(--blue); }
+        .badge.sold_at_99 { background: var(--green-bg); color: var(--green); }
+        .badge.won { background: var(--green-bg); color: var(--green); }
+        .badge.lost { background: var(--red-bg); color: var(--red); }
+        .badge.stop_loss { background: var(--red-bg); color: var(--red); }
+        .badge.waiting_redeem { background: rgba(255,193,7,0.2); color: var(--yellow); }
+        .badge.redeemed { background: var(--green-bg); color: var(--green); }
+        .badge.paper { background: var(--bg3); color: var(--text2); }
+        .badge.real { background: rgba(156,39,176,0.15); color: var(--purple); }
+        .badge.interval-15m { background: rgba(255,193,7,0.15); color: var(--yellow); font-size: 9px; }
+        .badge.interval-5m { background: rgba(33,150,243,0.15); color: var(--blue); font-size: 9px; }
+        .badge.mode-trend { background: rgba(0,200,83,0.15); color: var(--green); font-size: 9px; }
+        .badge.mode-reverse { background: rgba(255,87,34,0.15); color: #ff7043; font-size: 9px; }
+        /* 🔧 新增：订单确认中状态 */
+        .badge.buy_pending { background: rgba(255,152,0,0.2); color: #ff9800; }
+        .badge.pending_sell { background: rgba(33,150,243,0.2); color: #2196f3; }
+        /* 🔧 新增：部分止损状态 */
+        .badge.partial_stop_loss_won { background: rgba(255,193,7,0.2); color: #ffc107; }
+        .badge.partial_stop_loss_lost { background: rgba(156,39,176,0.2); color: #9c27b0; }
+        
+        .profit-cell.positive { color: var(--green); font-weight: 600; }
+        .profit-cell.negative { color: var(--red); font-weight: 600; }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text2);
+        }
+        .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+        
+        .link-cell a {
+            color: var(--blue);
+            text-decoration: none;
+            font-size: 12px;
+        }
+        .link-cell a:hover { text-decoration: underline; }
+        
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .filter-bar { flex-direction: column; }
+            .trades-table { font-size: 12px; }
+            .trades-table th, .trades-table td { padding: 10px 8px; }
+        }
+        
+        /* Toast 通知样式 */
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 400px;
+        }
+        .toast {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            animation: slideIn 0.3s ease;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+        }
+        .toast.success { border-left: 4px solid var(--green); }
+        .toast.error { border-left: 4px solid var(--red); }
+        .toast.warning { border-left: 4px solid var(--yellow); }
+        .toast.info { border-left: 4px solid var(--blue); }
+        .toast-icon { font-size: 20px; flex-shrink: 0; }
+        .toast-content { flex: 1; }
+        .toast-title { font-weight: 600; margin-bottom: 4px; }
+        .toast-message { font-size: 13px; color: var(--text2); white-space: pre-line; }
+        .toast-close {
+            background: none;
+            border: none;
+            color: var(--text2);
+            cursor: pointer;
+            font-size: 18px;
+            padding: 0;
+            line-height: 1;
+        }
+        .toast-close:hover { color: var(--text); }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes slideOut {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+        }
+        
+        /* 确认对话框样式 */
+        .confirm-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 10001;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.2s ease;
+        }
+        .confirm-dialog {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            max-width: 420px;
+            width: 90%;
+            box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+            animation: scaleIn 0.2s ease;
+        }
+        .confirm-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .confirm-message {
+            color: var(--text2);
+            font-size: 14px;
+            margin-bottom: 20px;
+            white-space: pre-line;
+            line-height: 1.5;
+        }
+        .confirm-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+        }
+        .confirm-btn {
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .confirm-btn.cancel {
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+        .confirm-btn.cancel:hover { background: var(--border); }
+        .confirm-btn.confirm {
+            background: var(--yellow);
+            border: 1px solid var(--yellow);
+            color: var(--bg);
+        }
+        .confirm-btn.confirm:hover { filter: brightness(1.1); }
+        .confirm-btn.danger {
+            background: var(--red);
+            border: 1px solid var(--red);
+            color: white;
+        }
+        .confirm-btn.danger:hover { filter: brightness(1.1); }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes scaleIn {
+            from { transform: scale(0.9); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Toast 容器 -->
+    <div id="toastContainer" class="toast-container"></div>
+    
+    <div class="app">
+        <header>
+            <div class="header-left">
+                <div class="logo">Polymarket <span>趋势策略</span></div>
+                <nav class="header-nav">
+                    <a href="/" class="nav-link" target="_top">📊 15min</a>
+                    <a href="/#panel5m" class="nav-link" target="_top">⚡ 5min</a>
+                    <a href="/#panelReverse" class="nav-link" target="_top">↩ 15min反转</a>
+                    <a href="/#panel5mReverse" class="nav-link" target="_top">↪ 5min反转</a>
+                    <a href="/trades" class="nav-link active" target="_top">📈 交易记录</a>
+                </nav>
+            </div>
+            <div></div>
+        </header>
+        
+        <!-- Approval 检查面板 -->
+        <div class="panel" style="margin-bottom: 24px;" id="approvalPanel">
+            <div class="panel-header">
+                <div class="panel-title">
+                    🔐 合约授权状态
+                    <span id="approvalStatus" style="font-weight: normal; color: var(--text2);">(检查中...)</span>
+                </div>
+                <div class="panel-actions">
+                    <button class="btn" onclick="checkApprovals()" style="margin-right: 8px;">🔄 检查</button>
+                    <button class="btn" id="approveBtn" onclick="executeApprovals()" style="background: var(--yellow); border-color: var(--yellow); display: none;">
+                        ⚡ 一键授权
+                    </button>
+                </div>
+            </div>
+            <div style="padding: 16px;">
+                <div id="approvalDetails" style="font-size: 12px;">
+                    <div style="color: var(--text2); text-align: center;">检查授权状态中...</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 一键 Redeem 面板 -->
+        <div class="panel" style="margin-bottom: 24px; background: linear-gradient(135deg, var(--bg2) 0%, rgba(0,200,83,0.1) 100%);">
+            <div class="panel-header" style="background: transparent; border-bottom: 1px solid var(--green);">
+                <div class="panel-title" style="color: var(--green);">
+                    💎 一键 Redeem
+                    <span id="redeemCount" style="font-weight: normal; color: var(--text2);">(加载中...)</span>
+                </div>
+                <div class="panel-actions">
+                    <button class="btn" onclick="refreshRedeemable()" style="margin-right: 8px;">🔄 刷新</button>
+                    <button class="btn" id="redeemBtn" onclick="redeemAll()" style="background: var(--green); border-color: var(--green);">
+                        💰 Redeem All
+                    </button>
+                </div>
+            </div>
+            <div style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <span style="color: var(--text2);">可提取金额</span>
+                    <span id="redeemValue" style="font-size: 24px; font-weight: 700; color: var(--green);">$0.00</span>
+                </div>
+                <div id="redeemPositions" style="max-height: 150px; overflow-y: auto;">
+                    <div style="color: var(--text2); font-size: 12px; text-align: center;">加载中...</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 所有持仓面板 -->
+        <div class="panel" style="margin-bottom: 24px; background: linear-gradient(135deg, var(--bg2) 0%, rgba(33,150,243,0.1) 100%);">
+            <div class="panel-header" style="background: transparent; border-bottom: 1px solid var(--blue);">
+                <div class="panel-title" style="color: var(--blue);">
+                    📊 所有持仓
+                    <span id="positionsCount" style="font-weight: normal; color: var(--text2);">(加载中...)</span>
+                </div>
+                <div class="panel-actions">
+                    <button class="btn" onclick="refreshAllPositions()" style="margin-right: 8px;">🔄 刷新</button>
+                    <button class="btn" id="sellAllBtn" onclick="sellAllPositions()" style="background: var(--blue); border-color: var(--blue);">
+                        💸 Sell All
+                    </button>
+                </div>
+            </div>
+            <div style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <div>
+                        <span style="color: var(--text2);">总价值</span>
+                        <span id="positionsValue" style="font-size: 20px; font-weight: 700; color: var(--text); margin-left: 8px;">$0.00</span>
+                    </div>
+                    <div>
+                        <span style="color: var(--text2);">总盈亏</span>
+                        <span id="positionsPnl" style="font-size: 20px; font-weight: 700; margin-left: 8px;">$0.00</span>
+                    </div>
+                </div>
+                <div id="allPositions" style="max-height: 300px; overflow-y: auto;">
+                    <div style="color: var(--text2); font-size: 12px; text-align: center;">加载中...</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 统计卡片 - 核心数据优先 -->
+        <div class="stats-grid">
+            <!-- 核心真实数据 - 突出显示 -->
+            <div class="stat-card" style="border: 2px solid var(--green); background: linear-gradient(135deg, var(--bg2) 0%, rgba(0,200,83,0.1) 100%);">
+                <div class="icon">💵</div>
+                <div class="value" id="totalSpent">$0</div>
+                <div class="label">实际花费 (链上)</div>
+            </div>
+            <div class="stat-card" style="border: 2px solid var(--green); background: linear-gradient(135deg, var(--bg2) 0%, rgba(0,200,83,0.1) 100%);">
+                <div class="icon">🏆</div>
+                <div class="value" id="totalRedeemed">$0</div>
+                <div class="label">实际 Redeem (链上)</div>
+            </div>
+            <div class="stat-card" style="border: 3px solid var(--green); background: linear-gradient(135deg, var(--bg2) 0%, rgba(0,200,83,0.15) 100%);">
+                <div class="icon">✨</div>
+                <div class="value positive" id="realProfit">$0</div>
+                <div class="label">真实盈亏 = Redeem - 花费</div>
+            </div>
+            
+            <!-- 策略统计 -->
+            <div class="stat-card">
+                <div class="icon">📊</div>
+                <div class="value" id="totalTrades">0</div>
+                <div class="label">已结算交易</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon">🎯</div>
+                <div class="value" id="winRate">0%</div>
+                <div class="label">胜率</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon">⏳</div>
+                <div class="value" id="holdingCount">0</div>
+                <div class="label">持仓中</div>
+            </div>
+        </div>
+        
+        <!-- 交易记录表格 -->
+        <div class="panel">
+            <div class="panel-header">
+                <div class="panel-title">
+                    📋 交易记录
+                    <span id="tradeCount" style="color: var(--text2); font-weight: normal;">(0 笔)</span>
+                </div>
+                <div class="panel-actions">
+                    <button class="btn" onclick="fixTrades()" title="修复历史数据的 cost 和 profit 计算">🔧 修复数据</button>
+                    <button class="btn" onclick="importChainHistory()" title="从链上导入完整历史交易" style="background: var(--blue); border-color: var(--blue);">📡 导入链上历史</button>
+                    <button class="btn" onclick="exportTrades()">📥 导出 CSV</button>
+                    <button class="btn" onclick="deletePaperTrades()" style="background: var(--purple); border-color: var(--purple);">🧹 清除模拟</button>
+                    <button class="btn" onclick="deleteSelectedTrades()" id="deleteSelectedBtn" disabled style="opacity: 0.5;">🗑️ 删除选中 (<span id="selectedCount">0</span>)</button>
+                    <button class="btn danger" onclick="resetTrades()">🗑️ 清空全部</button>
+                </div>
+            </div>
+            
+            <div class="filter-bar">
+                <button class="filter-btn active" data-filter="all">全部</button>
+                <button class="filter-btn" data-filter="15m" style="border-color:var(--yellow);color:var(--yellow);">15min</button>
+                <button class="filter-btn" data-filter="5m" style="border-color:var(--blue);color:var(--blue);">5min</button>
+                <button class="filter-btn" data-filter="trend" style="border-color:var(--green);color:var(--green);">顺势</button>
+                <button class="filter-btn" data-filter="reverse" style="border-color:#ff7043;color:#ff7043;">反转</button>
+                <span style="border-left:1px solid var(--border);margin:0 4px;"></span>
+                <button class="filter-btn" data-filter="holding">持仓中</button>
+                <button class="filter-btn" data-filter="sold_at_99">已卖出</button>
+                <button class="filter-btn" data-filter="stop_loss">止损</button>
+                <button class="filter-btn" data-filter="won">获胜</button>
+                <button class="filter-btn" data-filter="lost">失败</button>
+                <button class="filter-btn" data-filter="redeemed">已Redeem</button>
+                <button class="filter-btn" data-filter="paper">模拟</button>
+                <button class="filter-btn" data-filter="real">真实</button>
+            </div>
+            
+            <div id="tradesContainer">
+                <table class="trades-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 40px;"><input type="checkbox" id="selectAll" onchange="toggleSelectAll()" title="全选/取消全选"></th>
+                            <th class="sortable" onclick="toggleSort('time')" title="点击排序">窗口时间 <span id="sort-time" class="sort-icon">↕</span></th>
+                            <th>资产</th>
+                            <th>买入</th>
+                            <th>结果</th>
+                            <th class="sortable" onclick="toggleSort('profit')" title="点击排序">盈亏 <span id="sort-profit" class="sort-icon">↕</span></th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tradesBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // ==================== Toast 通知系统 ====================
+        function showToast(type, title, message, duration = 5000) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            
+            const icons = {
+                success: '✅',
+                error: '❌',
+                warning: '⚠️',
+                info: 'ℹ️'
+            };
+            
+            toast.innerHTML = `
+                <span class="toast-icon">${icons[type] || 'ℹ️'}</span>
+                <div class="toast-content">
+                    <div class="toast-title">${title}</div>
+                    ${message ? `<div class="toast-message">${message}</div>` : ''}
+                </div>
+                <button class="toast-close" onclick="this.parentElement.remove()">×</button>
+            `;
+            
+            container.appendChild(toast);
+            
+            // 自动移除
+            if (duration > 0) {
+                setTimeout(() => {
+                    toast.style.animation = 'slideOut 0.3s ease forwards';
+                    setTimeout(() => toast.remove(), 300);
+                }, duration);
+            }
+            
+            return toast;
+        }
+        
+        // ==================== 自定义确认对话框 ====================
+        function showConfirm(title, message, options = {}) {
+            return new Promise((resolve) => {
+                const overlay = document.createElement('div');
+                overlay.className = 'confirm-overlay';
+                
+                const icon = options.danger ? '⚠️' : '❓';
+                const confirmClass = options.danger ? 'danger' : 'confirm';
+                const confirmText = options.confirmText || '确定';
+                const cancelText = options.cancelText || '取消';
+                
+                overlay.innerHTML = `
+                    <div class="confirm-dialog">
+                        <div class="confirm-title">${icon} ${title}</div>
+                        <div class="confirm-message">${message}</div>
+                        <div class="confirm-actions">
+                            <button class="confirm-btn cancel">${cancelText}</button>
+                            <button class="confirm-btn ${confirmClass}">${confirmText}</button>
+                        </div>
+                    </div>
+                `;
+                
+                document.body.appendChild(overlay);
+                
+                const cancelBtn = overlay.querySelector('.cancel');
+                const confirmBtn = overlay.querySelector('.confirm, .danger');
+                
+                cancelBtn.onclick = () => {
+                    overlay.remove();
+                    resolve(false);
+                };
+                
+                confirmBtn.onclick = () => {
+                    overlay.remove();
+                    resolve(true);
+                };
+                
+                // 点击遮罩关闭
+                overlay.onclick = (e) => {
+                    if (e.target === overlay) {
+                        overlay.remove();
+                        resolve(false);
+                    }
+                };
+                
+                // ESC 关闭
+                const escHandler = (e) => {
+                    if (e.key === 'Escape') {
+                        overlay.remove();
+                        resolve(false);
+                        document.removeEventListener('keydown', escHandler);
+                    }
+                };
+                document.addEventListener('keydown', escHandler);
+            });
+        }
+        
+        // ==================== 页面逻辑 ====================
+        // 如果在 iframe 里打开，自动进入嵌入模式（隐藏 header）
+        let isEmbedded = false;
+        try {
+            if (window.self !== window.top) {
+                document.documentElement.classList.add('embedded');
+                isEmbedded = true;
+            }
+        } catch (_) {
+            // 跨域/安全限制时也当作嵌入处理
+            document.documentElement.classList.add('embedded');
+            isEmbedded = true;
+        }
+        
+        // 设置导航链接行为
+        document.addEventListener('DOMContentLoaded', () => {
+            const panelLink = document.querySelector('a[href="/"]');
+            const tradesLink = document.querySelector('a[href="/trades"]');
+            
+            if (panelLink) {
+                panelLink.addEventListener('click', (e) => {
+                    if (isEmbedded) {
+                        // 在 iframe 中，通知父页面切换 tab
+                        e.preventDefault();
+                        try {
+                            window.top.location.hash = 'panel';
+                        } catch (_) {
+                            // 如果无法访问父页面，直接导航
+                            window.top.location.href = '/';
+                        }
+                    }
+                    // 独立页面时，正常导航（target="_top" 会处理）
+                });
+            }
+        });
+
+        let allTrades = [];
+        let currentFilter = 'all';
+        let strategyStats = {};
+        let currentSort = { field: 'time', order: 'desc' };
+        let expandedTrades = new Set();
+        
+        // 加载交易记录
+        async function loadTrades() {
+            try {
+                const [res15m, res5m] = await Promise.all([
+                    fetch('/api/trend/trades'),
+                    fetch('/api/5m/trend/trades')
+                ]);
+                const trades15m = await res15m.json();
+                const trades5m = await res5m.json();
+                trades15m.forEach(t => t._interval = '15m');
+                trades5m.forEach(t => t._interval = '5m');
+                allTrades = [...trades15m, ...trades5m];
+                renderTrades();
+            } catch (e) {
+                console.error('加载交易记录失败:', e);
+            }
+        }
+        
+        // 加载统计（合并 15m + 5m）
+        async function loadStats() {
+            try {
+                const [res15m, res5m] = await Promise.all([
+                    fetch('/api/trend/stats'),
+                    fetch('/api/5m/trend/stats')
+                ]);
+                const s15 = await res15m.json();
+                const s5 = await res5m.json();
+                strategyStats = {
+                    total_trades: (s15.total_trades || 0) + (s5.total_trades || 0),
+                    winning_trades: (s15.winning_trades || 0) + (s5.winning_trades || 0),
+                    losing_trades: (s15.losing_trades || 0) + (s5.losing_trades || 0),
+                    total_profit: (s15.total_profit || 0) + (s5.total_profit || 0),
+                    win_rate: 0,
+                    total_spent: (s15.total_spent || 0) + (s5.total_spent || 0),
+                    total_redeemed: (s15.total_redeemed || 0) + (s5.total_redeemed || 0),
+                };
+                const totalSettled = strategyStats.winning_trades + strategyStats.losing_trades;
+                strategyStats.win_rate = totalSettled > 0 ? (strategyStats.winning_trades / totalSettled * 100) : 0;
+                renderStats();
+            } catch (e) {
+                console.error('加载统计失败:', e);
+            }
+        }
+        
+        // 渲染统计
+        function renderStats() {
+            const s = strategyStats;
+            
+            // 已结算交易（排除 holding）
+            const settledTrades = allTrades.filter(t => t.status !== 'holding');
+            document.getElementById('totalTrades').textContent = settledTrades.length;
+            
+            // 胜率（只算真实交易，排除模拟）
+            // 押对 = won, sold_at_99, redeemed, partial_stop_loss_won
+            const realSettled = settledTrades.filter(t => !t.is_paper);
+            const realWins = realSettled.filter(t => 
+                t.status === 'won' || 
+                t.status === 'sold_at_99' || 
+                t.status === 'redeemed' ||
+                t.status === 'partial_stop_loss_won'
+            );
+            const winRate = realSettled.length > 0 ? (realWins.length / realSettled.length * 100) : 0;
+            document.getElementById('winRate').textContent = winRate.toFixed(1) + '%';
+            
+            // 持仓中
+            const holding = allTrades.filter(t => t.status === 'holding').length;
+            document.getElementById('holdingCount').textContent = holding;
+            
+            // 真实盈利计算（核心数据）
+            const totalSpent = s.total_spent || 0;
+            const totalRedeemed = s.total_redeemed || 0;
+            const realProfit = totalRedeemed - totalSpent;
+            
+            document.getElementById('totalSpent').textContent = '$' + totalSpent.toFixed(2);
+            document.getElementById('totalRedeemed').textContent = '$' + totalRedeemed.toFixed(2);
+            
+            const realProfitEl = document.getElementById('realProfit');
+            realProfitEl.textContent = (realProfit >= 0 ? '+' : '') + '$' + realProfit.toFixed(2);
+            realProfitEl.className = 'value ' + (realProfit >= 0 ? 'positive' : 'negative');
+        }
+        
+        // 渲染交易表格
+        function renderTrades() {
+            const tbody = document.getElementById('tradesBody');
+            let filtered = allTrades;
+            
+            // 应用筛选
+            if (currentFilter === '15m') {
+                filtered = allTrades.filter(t => t._interval === '15m');
+            } else if (currentFilter === '5m') {
+                filtered = allTrades.filter(t => t._interval === '5m');
+            } else if (currentFilter === 'trend') {
+                filtered = allTrades.filter(t => (t.strategy_mode || 'trend') !== 'reverse');
+            } else if (currentFilter === 'reverse') {
+                filtered = allTrades.filter(t => (t.strategy_mode || 'trend') === 'reverse');
+            } else if (currentFilter === 'paper') {
+                filtered = allTrades.filter(t => t.is_paper);
+            } else if (currentFilter === 'real') {
+                filtered = allTrades.filter(t => !t.is_paper);
+            } else if (currentFilter !== 'all') {
+                filtered = allTrades.filter(t => t.status === currentFilter);
+            }
+            
+            // 排序
+            filtered.sort((a, b) => {
+                let aVal, bVal;
+                if (currentSort.field === 'time') {
+                    aVal = a.created_at;
+                    bVal = b.created_at;
+                } else if (currentSort.field === 'profit') {
+                    aVal = a.profit ?? -Infinity; // 未结算的排最后
+                    bVal = b.profit ?? -Infinity;
+                }
+                
+                if (currentSort.order === 'asc') {
+                    return aVal - bVal;
+                } else {
+                    return bVal - aVal;
+                }
+            });
+            
+            // 更新排序图标
+            updateSortIcons();
+            
+            // 统计交易数量
+            const realCount = filtered.filter(t => !t.is_paper).length;
+            const paperCount = filtered.filter(t => t.is_paper).length;
+            const count15m = filtered.filter(t => t._interval === '15m').length;
+            const count5m = filtered.filter(t => t._interval === '5m').length;
+            const countReverse = filtered.filter(t => (t.strategy_mode || 'trend') === 'reverse').length;
+            const countTrend = filtered.length - countReverse;
+            document.getElementById('tradeCount').textContent = `(${filtered.length} 笔: 15m ${count15m}, 5m ${count5m} | 顺势 ${countTrend}, 反转 ${countReverse} | 真实 ${realCount}, 模拟 ${paperCount})`;
+            
+            if (!filtered.length) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8">
+                            <div class="empty-state">
+                                <div class="icon">📭</div>
+                                <div>暂无交易记录</div>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                updateSelectedCount();
+                return;
+            }
+            
+            tbody.innerHTML = filtered.map(t => {
+                // 窗口时间：根据 interval 计算范围
+                const windowSecs = t._interval === '5m' ? 300 : 900;
+                const windowStart = new Date(t.window_timestamp * 1000);
+                const windowEnd = new Date((t.window_timestamp + windowSecs) * 1000);
+                const tradeDate = windowStart.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }).replace('/', '月') + '日';
+                const startTime = windowStart.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+                const endTime = windowEnd.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+                const windowTime = `${startTime}-${endTime}`;
+                
+                const statusMap = {
+                    'holding': '⏳ 持仓中',
+                    'sold_at_99': '💰 已卖出',
+                    'stop_loss': '🛑 止损',
+                    'won': '🏆 获胜',
+                    'lost': '💔 失败',
+                    'waiting_redeem': '⌛ 待Redeem',
+                    'redeemed': '✅ 已Redeem',
+                    'partial_stop_loss_won': '🏆 部分止损/押对',
+                    'partial_stop_loss_lost': '💔 部分止损/押错'
+                };
+                let statusText = statusMap[t.status] || t.status;
+                let statusClass = t.status;  // CSS class
+                
+                // 🔧 新增：显示订单待确认状态
+                if (t.buy_pending) {
+                    statusText = '🔄 买单确认中';
+                    statusClass = 'buy_pending';
+                } else if (t.pending_sell_order_id) {
+                    statusText = '📋 卖单挂单中';
+                    statusClass = 'pending_sell';
+                }
+                
+                // 买入信息：价格 × 数量 = 成本
+                const buyPrice = (t.buy_price * 100).toFixed(0);
+                const reverseSignalInfo = (t.strategy_mode || 'trend') === 'reverse' && t.signal_side
+                    ? `<br><span style="color:var(--text2);font-size:11px;">信号 ${t.signal_side} → 执行 ${t.side}</span>`
+                    : '';
+                const buyInfo = `<span class="badge ${t.side.toLowerCase()}">${t.side}</span> @ ${buyPrice}¢<br><span style="color:var(--text2);font-size:11px;">${t.shares.toFixed(1)} × ${buyPrice}¢ = $${t.cost.toFixed(2)}</span>${reverseSignalInfo}`;
+                
+                // 结果信息
+                let resultInfo = '--';
+                if (t.sell_price !== null) {
+                    const sellPrice = (t.sell_price * 100).toFixed(0);
+                    const sellValue = (t.shares * t.sell_price).toFixed(2);
+                    if (t.sell_price >= 1) {
+                        resultInfo = `<span style="color:var(--green)">结算 $1</span><br><span style="color:var(--text2);font-size:11px;">${t.shares.toFixed(1)} × $1 = $${sellValue}</span>`;
+                    } else if (t.sell_price === 0) {
+                        resultInfo = `<span style="color:var(--red)">归零 $0</span>`;
+                    } else {
+                        resultInfo = `<span>卖出 ${sellPrice}¢</span><br><span style="color:var(--text2);font-size:11px;">${t.shares.toFixed(1)} × ${sellPrice}¢ = $${sellValue}</span>`;
+                    }
+                } else if (t.status === 'holding') {
+                    resultInfo = '<span style="color:var(--blue)">等待结算...</span>';
+                }
+                
+                // 盈亏
+                let profitHtml = '--';
+                let profitClass = '';
+                if (t.profit !== null) {
+                    const sign = t.profit >= 0 ? '+' : '';
+                    profitHtml = `<strong>${sign}$${t.profit.toFixed(2)}</strong><br><span style="font-size:11px;">(${sign}${(t.profit_pct || 0).toFixed(1)}%)</span>`;
+                    profitClass = t.profit >= 0 ? 'positive' : 'negative';
+                }
+                
+                // 类型标记
+                const typeTag = t.is_paper ? 
+                    '<span class="badge paper" style="font-size:9px;">模拟</span>' : 
+                    '<span class="badge real" style="font-size:9px;">真实</span>';
+                const intervalTag = t._interval === '5m' ? 
+                    '<span class="badge interval-5m">5m</span>' :
+                    '<span class="badge interval-15m">15m</span>';
+                const modeTag = (t.strategy_mode || 'trend') === 'reverse'
+                    ? '<span class="badge mode-reverse">反转</span>'
+                    : '<span class="badge mode-trend">顺势</span>';
+                
+                const polymarketUrl = t.event_slug ? 
+                    `https://polymarket.com/event/${t.event_slug}` : '';
+                
+                // 🔧 新增：链上交易链接
+                const txHashes = t.tx_hashes || [];
+                const polygonScanUrl = txHashes.length > 0 ? 
+                    `https://polygonscan.com/tx/${txHashes[0]}` : '';
+                
+                // 行样式：真实交易加背景
+                const rowStyle = t.is_paper ? '' : 'background: rgba(156,39,176,0.05);';
+                
+                // 🔧 新增：事件详情
+                const events = t.events || [];
+                const hasEvents = events.length > 0;
+                const realizedPnl = t.realized_pnl || 0;
+                
+                // 构建事件详情 HTML
+                let eventsHtml = '';
+                if (hasEvents) {
+                    const eventTypeMap = {
+                        'stop_loss': '🛑 止损',
+                        'settle_win': '🏆 结算赢',
+                        'settle_loss': '💔 结算输',
+                        'buy': '📥 买入',
+                        'sell_99': '💰 卖出99¢'
+                    };
+                    eventsHtml = events.map(e => {
+                        const eTime = new Date(e.timestamp * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+                        const eType = eventTypeMap[e.event_type] || e.event_type;
+                        const ePnl = e.pnl >= 0 ? `+$${e.pnl.toFixed(2)}` : `-$${Math.abs(e.pnl).toFixed(2)}`;
+                        const ePnlClass = e.pnl >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+                        // ★ 每个事件的独立 TX 链接
+                        const txLink = e.tx_hash ? 
+                            `<a href="https://polygonscan.com/tx/${e.tx_hash}" target="_blank" style="color:var(--accent);font-size:10px;margin-left:4px;" title="${e.tx_hash}">TX↗</a>` : '';
+                        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);">
+                            <span>${eType} ${e.shares.toFixed(1)}股 @ ${(e.price * 100).toFixed(0)}¢${txLink}</span>
+                            <span style="${ePnlClass}">${ePnl}</span>
+                            <span style="color:var(--text2);font-size:11px;">${eTime}</span>
+                        </div>`;
+                    }).join('');
+                    
+                    // 添加已实现盈亏汇总
+                    if (realizedPnl !== 0) {
+                        const rpClass = realizedPnl >= 0 ? 'color:var(--green)' : 'color:var(--red)';
+                        const rpSign = realizedPnl >= 0 ? '+' : '';
+                        eventsHtml += `<div style="padding-top:8px;font-weight:600;">
+                            已实现盈亏: <span style="${rpClass}">${rpSign}$${realizedPnl.toFixed(2)}</span>
+                        </div>`;
+                    }
+                }
+                
+                // 展开按钮（只有有事件时显示）
+                const expandBtn = hasEvents ? 
+                    `<button onclick="toggleEventDetails('${t.id}')" style="background:none;border:none;cursor:pointer;font-size:10px;color:var(--text2);margin-left:4px;">▼</button>` : '';
+                
+                return `
+                    <tr style="${rowStyle}" data-trade-id="${t.id}">
+                        <td><input type="checkbox" class="trade-checkbox" data-id="${t.id}" onchange="updateSelectedCount()"></td>
+                        <td>
+                            <div style="font-weight:600;">${tradeDate}</div>
+                            <div style="color:var(--text2);font-size:11px;">${windowTime}</div>
+                        </td>
+                        <td>
+                            <strong style="font-size:15px;">${t.token}</strong>
+                            ${intervalTag} ${modeTag} ${typeTag}
+                        </td>
+                        <td>${buyInfo}</td>
+                        <td>${resultInfo}</td>
+                        <td class="profit-cell ${profitClass}">${profitHtml}</td>
+                        <td><span class="badge ${statusClass}">${statusText}</span>${expandBtn}</td>
+                        <td class="link-cell">
+                            ${polymarketUrl ? `<a href="${polymarketUrl}" target="_blank" style="display:inline-block;padding:4px 8px;background:var(--bg3);border-radius:4px;margin-right:4px;" title="Polymarket">PM ↗</a>` : ''}
+                            ${polygonScanUrl ? `<a href="${polygonScanUrl}" target="_blank" style="display:inline-block;padding:4px 8px;background:var(--purple);color:white;border-radius:4px;font-size:10px;" title="链上交易">TX ↗</a>` : ''}
+                            ${!polymarketUrl && !polygonScanUrl ? '--' : ''}
+                        </td>
+                    </tr>
+                    ${hasEvents ? `<tr id="events-${t.id}" style="display:none;"><td colspan="8" style="background:var(--bg3);padding:12px;">${eventsHtml}</td></tr>` : ''}
+                `;
+            }).join('');
+            
+            updateSelectedCount();
+        }
+        
+        // 修复历史数据
+        async function fixTrades() {
+            const confirmed = await showConfirm(
+                '修复历史数据',
+                '这将:\n1. 验证止损/卖出订单是否真的成交\n2. 验证官方结果，修复被错误标记的交易\n3. 重新计算 cost 和 profit\n\n修复后数据会更准确。',
+                { confirmText: '开始修复' }
+            );
+            if (!confirmed) return;
+            
+            addLog('info', '🔧', '开始修复历史数据');
+            showToast('info', '修复中...', '正在查询订单状态，请稍候', 0);
+            
+            try {
+                const [res15m, res5m] = await Promise.all([
+                    fetch('/api/trend/fix', { method: 'POST' }),
+                    fetch('/api/5m/trend/fix', { method: 'POST' }).catch(() => ({ json: () => ({ success: true, fixed_count: 0, status_fixed_count: 0, stop_loss_fixed_count: 0, sold_at_99_fixed: 0, events_synced_count: 0, new_stats: { total_trades: 0, total_profit: 0, win_rate: 0 } }) }))
+                ]);
+                const r15 = await res15m.json();
+                const r5 = await res5m.json();
+                const result = {
+                    success: r15.success || r5.success,
+                    message: r15.message || '',
+                    fixed_count: (r15.fixed_count || 0) + (r5.fixed_count || 0),
+                    status_fixed_count: (r15.status_fixed_count || 0) + (r5.status_fixed_count || 0),
+                    stop_loss_fixed_count: (r15.stop_loss_fixed_count || 0) + (r5.stop_loss_fixed_count || 0),
+                    sold_at_99_fixed: (r15.sold_at_99_fixed || 0) + (r5.sold_at_99_fixed || 0),
+                    events_synced_count: (r15.events_synced_count || 0) + (r5.events_synced_count || 0),
+                    new_stats: {
+                        total_trades: (r15.new_stats?.total_trades || 0) + (r5.new_stats?.total_trades || 0),
+                        total_profit: (r15.new_stats?.total_profit || 0) + (r5.new_stats?.total_profit || 0),
+                        win_rate: r15.new_stats?.win_rate || r5.new_stats?.win_rate || 0,
+                    }
+                };
+                
+                // 关闭 "修复中" 提示
+                document.querySelectorAll('.toast.info').forEach(t => t.remove());
+                
+                if (result.success) {
+                    let details = [];
+                    if (result.events_synced_count > 0) {
+                        details.push(`📡 ${result.events_synced_count} 条链上活动已同步到交易记录`);
+                        addLog('success', '📡', `${result.events_synced_count} 条链上活动已同步`, '可点击展开查看详情');
+                    }
+                    if (result.stop_loss_fixed_count > 0) {
+                        details.push(`🔄 ${result.stop_loss_fixed_count} 笔止损订单未成交 → 恢复为 Holding`);
+                        addLog('warning', '🔄', `${result.stop_loss_fixed_count} 笔止损未成交`, '已恢复为 Holding');
+                    }
+                    if (result.sold_at_99_fixed > 0) {
+                        details.push(`🔄 ${result.sold_at_99_fixed} 笔99¢卖出未成交 → 恢复为 Holding`);
+                        addLog('warning', '🔄', `${result.sold_at_99_fixed} 笔卖出未成交`, '已恢复为 Holding');
+                    }
+                    if (result.status_fixed_count > 0) {
+                        details.push(`🎉 ${result.status_fixed_count} 笔被错误标记为失败 → 修复为获胜`);
+                        addLog('success', '🎉', `${result.status_fixed_count} 笔修复为获胜`);
+                    }
+                    if (result.fixed_count > 0) {
+                        details.push(`📊 ${result.fixed_count} 笔 cost 计算已修复`);
+                        addLog('info', '📊', `${result.fixed_count} 笔 cost 已修复`);
+                    }
+                    
+                    let msg = result.message;
+                    if (details.length > 0) {
+                        msg += '\n\n' + details.join('\n');
+                    }
+                    msg += `\n\n新统计: ${result.new_stats.total_trades} 笔 | $${result.new_stats.total_profit.toFixed(2)} | ${result.new_stats.win_rate.toFixed(1)}%`;
+                    
+                    showToast('success', '修复完成', msg, 10000);
+                    addLog('success', '✅', '数据修复完成', `利润 $${result.new_stats.total_profit.toFixed(2)} 胜率 ${result.new_stats.win_rate.toFixed(1)}%`);
+                    loadTrades();
+                    loadStats();
+                } else {
+                    showToast('error', '修复失败', result.message);
+                    addLog('error', '❌', '修复失败', result.message);
+                }
+            } catch (e) {
+                document.querySelectorAll('.toast.info').forEach(t => t.remove());
+                console.error('修复失败:', e);
+                showToast('error', '修复失败', e.message);
+                addLog('error', '❌', '修复异常', e.message);
+            }
+        }
+        
+        async function parseJsonResponse(response, actionName) {
+            const text = await response.text();
+            if (!response.ok) {
+                throw new Error(`${actionName}失败 (${response.status}): ${text || response.statusText || '无返回内容'}`);
+            }
+            if (!text.trim()) {
+                throw new Error(`${actionName}失败: 接口没有返回 JSON`);
+            }
+            try {
+                return JSON.parse(text);
+            } catch (err) {
+                throw new Error(`${actionName}失败: 接口返回内容不是 JSON (${err.message})`);
+            }
+        }
+
+        // 从链上导入完整历史交易
+        async function importChainHistory() {
+            const confirmed = await showConfirm(
+                '导入链上历史',
+                '这将直接从 Polygon 链上获取你的钱包地址的所有 Polymarket 趋势交易历史。\n\n' +
+                '✅ 可以导入本地没有记录的历史交易\n' +
+                '✅ 自动解析 BTC/ETH/SOL/XRP UP/DOWN 交易\n' +
+                '✅ 补充链上事件(买入/止损/Redeem)详情\n\n' +
+                '⚠️ 非趋势类交易会被跳过',
+                { confirmText: '开始导入' }
+            );
+            if (!confirmed) return;
+            
+            addLog('info', '📡', '开始导入链上历史');
+            showToast('info', '导入中...', '正在从链上获取交易历史，请稍候...', 0);
+            
+            try {
+                const response = await fetch('/api/trend/import-chain', { method: 'POST' });
+                const result = await parseJsonResponse(response, '导入链上历史');
+                
+                // 关闭 "导入中" 提示
+                document.querySelectorAll('.toast.info').forEach(t => t.remove());
+                
+                if (result.success) {
+                    let details = [];
+                    if (result.imported_count > 0) {
+                        details.push(`📥 ${result.imported_count} 条新交易已导入`);
+                        addLog('success', '📥', `${result.imported_count} 条新交易已导入`);
+                    }
+                    if (result.updated_count > 0) {
+                        details.push(`🔄 ${result.updated_count} 条已有交易已更新`);
+                        addLog('info', '🔄', `${result.updated_count} 条交易已更新`);
+                    }
+                    details.push(`📊 共获取 ${result.total_activities} 条链上活动`);
+                    
+                    const msg = result.message + '\n\n' + details.join('\n');
+                    showToast('success', '导入完成', msg, 10000);
+                    addLog('success', '✅', '链上历史导入完成', `共 ${result.total_activities} 条活动`);
+                    loadTrades();
+                    loadStats();
+                } else {
+                    showToast('error', '导入失败', result.message);
+                    addLog('error', '❌', '导入失败', result.message);
+                }
+            } catch (e) {
+                document.querySelectorAll('.toast.info').forEach(t => t.remove());
+                console.error('导入失败:', e);
+                showToast('error', '导入失败', e.message);
+                addLog('error', '❌', '导入异常', e.message);
+            }
+        }
+        
+        // 清空记录
+        async function resetTrades() {
+            const confirmed = await showConfirm(
+                '清空交易记录',
+                '确定要清空所有交易记录吗？\n\n⚠️ 此操作不可撤销！',
+                { danger: true, confirmText: '确认清空' }
+            );
+            if (!confirmed) return;
+            
+            try {
+                await Promise.all([
+                    fetch('/api/trend/reset', { method: 'POST' }),
+                    fetch('/api/5m/trend/reset', { method: 'POST' })
+                ]);
+                allTrades = [];
+                strategyStats = {};
+                renderTrades();
+                renderStats();
+                showToast('success', '已清空', '15min / 5min / 反转 的所有交易记录已清空');
+            } catch (e) {
+                console.error('重置失败:', e);
+                showToast('error', '清空失败', e.message);
+            }
+        }
+        
+        // 导出 CSV
+        function exportTrades() {
+            if (!allTrades.length) {
+                showToast('warning', '无数据', '没有交易记录可导出');
+                return;
+            }
+            
+            const headers = ['日期', '窗口', '区间', '模式', '资产', '方向', '信号方向', '买入价(¢)', '数量', '成本($)', '卖出价(¢)', '盈亏($)', '盈亏率(%)', '状态', '类型', '订单ID', '事件链接'];
+            const rows = allTrades.map(t => [
+                new Date(t.created_at * 1000).toLocaleDateString(),
+                t.window_end_time || '',
+                t._interval || '15m',
+                (t.strategy_mode || 'trend') === 'reverse' ? '反转' : '顺势',
+                t.token,
+                t.side,
+                t.signal_side || '',
+                (t.buy_price * 100).toFixed(0),
+                t.shares.toFixed(2),
+                t.cost.toFixed(2),
+                t.sell_price !== null ? (t.sell_price * 100).toFixed(0) : '',
+                t.profit !== null ? t.profit.toFixed(2) : '',
+                t.profit_pct !== null ? t.profit_pct.toFixed(1) : '',
+                t.status,
+                t.is_paper ? '模拟' : '真实',
+                t.id || '',
+                t.event_slug ? `https://polymarket.com/event/${t.event_slug}` : ''
+            ]);
+            
+            const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
+            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }); // 添加 BOM 支持中文
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `polymarket-trades-${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
+        }
+        
+        // 切换排序
+        function toggleSort(field) {
+            if (currentSort.field === field) {
+                // 同一字段，切换顺序：desc -> asc -> desc
+                currentSort.order = currentSort.order === 'desc' ? 'asc' : 'desc';
+            } else {
+                // 切换字段，默认降序
+                currentSort.field = field;
+                currentSort.order = 'desc';
+            }
+            renderTrades();
+        }
+        
+        // 更新排序图标
+        function updateSortIcons() {
+            // 重置所有图标
+            document.querySelectorAll('.sort-icon').forEach(icon => {
+                icon.textContent = '↕';
+                icon.classList.remove('asc', 'desc');
+            });
+            
+            // 更新当前排序字段的图标
+            const icon = document.getElementById(`sort-${currentSort.field}`);
+            if (icon) {
+                if (currentSort.order === 'asc') {
+                    icon.textContent = '↑';
+                    icon.classList.add('asc');
+                } else {
+                    icon.textContent = '↓';
+                    icon.classList.add('desc');
+                }
+            }
+        }
+        
+        // 全选/取消全选
+        function toggleSelectAll() {
+            const selectAll = document.getElementById('selectAll');
+            const checkboxes = document.querySelectorAll('.trade-checkbox');
+            checkboxes.forEach(cb => cb.checked = selectAll.checked);
+            updateSelectedCount();
+        }
+        
+        // 更新选中数量
+        function updateSelectedCount() {
+            const checkboxes = document.querySelectorAll('.trade-checkbox:checked');
+            const count = checkboxes.length;
+            document.getElementById('selectedCount').textContent = count;
+            const btn = document.getElementById('deleteSelectedBtn');
+            btn.disabled = count === 0;
+            btn.style.opacity = count === 0 ? '0.5' : '1';
+            
+            // 更新全选框状态
+            const allCheckboxes = document.querySelectorAll('.trade-checkbox');
+            const selectAll = document.getElementById('selectAll');
+            if (allCheckboxes.length > 0) {
+                selectAll.checked = checkboxes.length === allCheckboxes.length;
+                selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+            }
+        }
+        
+        // 删除模拟数据
+        async function deletePaperTrades() {
+            const paperCount = allTrades.filter(t => t.is_paper).length;
+            if (paperCount === 0) {
+                showToast('info', '无模拟数据', '当前没有模拟交易记录');
+                return;
+            }
+            
+            const confirmed = await showConfirm(
+                '清除模拟数据',
+                `确定要删除 ${paperCount} 条模拟交易记录吗？\n\n⚠️ 此操作不可撤销！\n真实交易记录不会受影响。`,
+                { danger: true, confirmText: '确认删除' }
+            );
+            if (!confirmed) return;
+            
+            try {
+                const [res15, res5] = await Promise.all([
+                    fetch('/api/trend/delete-paper', { method: 'POST' }),
+                    fetch('/api/5m/trend/delete-paper', { method: 'POST' }).catch(() => ({ json: () => ({ success: true, deleted_count: 0 }) }))
+                ]);
+                const r15 = await res15.json();
+                const r5 = await res5.json();
+                const totalDeleted = (r15.deleted_count || 0) + (r5.deleted_count || 0);
+                
+                showToast('success', '删除成功', `已删除 ${totalDeleted} 条模拟记录`);
+                addLog('info', '🧹', `清除模拟数据`, `删除 ${totalDeleted} 条`);
+                loadTrades();
+                loadStats();
+            } catch (e) {
+                console.error('删除模拟数据失败:', e);
+                showToast('error', '删除失败', e.message);
+            }
+        }
+        
+        // 删除选中的交易
+        async function deleteSelectedTrades() {
+            const checkboxes = document.querySelectorAll('.trade-checkbox:checked');
+            const selectedIds = Array.from(checkboxes).map(cb => cb.dataset.id);
+            
+            if (selectedIds.length === 0) {
+                showToast('warning', '未选择', '请先选择要删除的交易记录');
+                return;
+            }
+            
+            const confirmed = await showConfirm(
+                '删除选中记录',
+                `确定要删除 ${selectedIds.length} 条交易记录吗？\n\n⚠️ 此操作不可撤销！`,
+                { danger: true, confirmText: '确认删除' }
+            );
+            if (!confirmed) return;
+            
+            try {
+                // 按 interval 分组 IDs
+                const ids15m = [], ids5m = [];
+                selectedIds.forEach(id => {
+                    const trade = allTrades.find(t => t.id === id);
+                    if (trade?._interval === '5m') ids5m.push(id); else ids15m.push(id);
+                });
+                const reqs = [];
+                if (ids15m.length) reqs.push(fetch('/api/trend/delete-selected', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids15m }) }));
+                if (ids5m.length) reqs.push(fetch('/api/5m/trend/delete-selected', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids5m }) }));
+                await Promise.all(reqs);
+                
+                showToast('success', '删除成功', `已删除 ${selectedIds.length} 条记录`);
+                addLog('info', '🗑️', `删除选中记录`, `删除 ${selectedIds.length} 条`);
+                document.getElementById('selectAll').checked = false;
+                loadTrades();
+                loadStats();
+            } catch (e) {
+                console.error('删除选中记录失败:', e);
+                showToast('error', '删除失败', e.message);
+            }
+        }
+        
+        // 筛选按钮
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentFilter = btn.dataset.filter;
+                renderTrades();
+            });
+        });
+        
+        // Approval 相关函数
+        let approvalData = null;
+        
+        async function checkApprovals() {
+            const statusEl = document.getElementById('approvalStatus');
+            const detailsEl = document.getElementById('approvalDetails');
+            const approveBtn = document.getElementById('approveBtn');
+            const panel = document.getElementById('approvalPanel');
+            
+            statusEl.textContent = '(检查中...)';
+            
+            try {
+                const res = await fetch('/api/approvals');
+                approvalData = await res.json();
+                
+                if (approvalData.error) {
+                    statusEl.textContent = '(错误)';
+                    detailsEl.innerHTML = `<div style="color: var(--red);">${approvalData.error}</div>`;
+                    approveBtn.style.display = 'none';
+                    return;
+                }
+                
+                if (approvalData.is_approved) {
+                    statusEl.textContent = '(已授权 ✅)';
+                    statusEl.style.color = 'var(--green)';
+                    panel.style.borderColor = 'var(--green)';
+                    approveBtn.style.display = 'none';
+                    
+                    detailsEl.innerHTML = `
+                        <div style="color: var(--green); text-align: center; padding: 8px;">
+                            ✅ 所有合约已授权，可以正常交易
+                        </div>
+                        <div style="margin-top: 12px;">
+                            ${approvalData.contracts.map(c => `
+                                <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border);">
+                                    <span>${c.name}</span>
+                                    <span style="color: var(--green);">✅ pUSD & CTF</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                } else {
+                    statusEl.textContent = '(需要授权 ⚠️)';
+                    statusEl.style.color = 'var(--yellow)';
+                    panel.style.borderColor = 'var(--yellow)';
+                    approveBtn.style.display = 'inline-block';
+                    
+                    detailsEl.innerHTML = `
+                        <div style="color: var(--yellow); text-align: center; padding: 8px; margin-bottom: 12px;">
+                            ⚠️ 需要授权才能交易，点击"一键授权"按钮
+                        </div>
+                        <div>
+                            ${approvalData.contracts.map(c => `
+                                <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border);">
+                                    <div>
+                                        <div style="font-weight: 600;">${c.name}</div>
+                                        <div style="font-size: 10px; color: var(--text2);">${c.address.slice(0, 10)}...${c.address.slice(-8)}</div>
+                                    </div>
+                                    <div style="text-align: right;">
+                                        <div style="color: ${c.usdc_approved ? 'var(--green)' : 'var(--red)'};">
+                                            pUSD: ${c.usdc_approved ? '✅' : '❌'}
+                                        </div>
+                                        <div style="color: ${c.ctf_approved ? 'var(--green)' : 'var(--red)'};">
+                                            CTF: ${c.ctf_approved ? '✅' : '❌'}
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                }
+            } catch (e) {
+                console.error('检查 approval 失败:', e);
+                statusEl.textContent = '(错误)';
+                detailsEl.innerHTML = `<div style="color: var(--red);">检查失败: ${e.message}</div>`;
+            }
+        }
+        
+        async function executeApprovals() {
+            addLog('info', '🔐', '开始执行合约授权');
+            
+            const btn = document.getElementById('approveBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ 授权中...';
+            
+            try {
+                const res = await fetch('/api/approvals/execute', { method: 'POST' });
+                const result = await res.json();
+                
+                if (result.success) {
+                    showToast('success', '授权成功', result.message);
+                    addLog('success', '✅', '合约授权成功', result.message);
+                    // 刷新状态
+                    checkApprovals();
+                } else {
+                    showToast('error', '授权失败', result.message);
+                    addLog('error', '❌', '授权失败', result.message);
+                }
+            } catch (e) {
+                console.error('执行 approval 失败:', e);
+                showToast('error', '授权失败', e.message);
+                addLog('error', '❌', '授权异常', e.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '⚡ 一键授权';
+            }
+        }
+        
+        // Redeem 相关函数
+        let redeemablePositions = [];
+        
+        async function refreshRedeemable() {
+            const countEl = document.getElementById('redeemCount');
+            const valueEl = document.getElementById('redeemValue');
+            const positionsEl = document.getElementById('redeemPositions');
+            
+            countEl.textContent = '(加载中...)';
+            
+            try {
+                const res = await fetch('/api/positions/redeemable');
+                const data = await res.json();
+                
+                if (data.error) {
+                    countEl.textContent = '(错误)';
+                    positionsEl.innerHTML = `<div style="color: var(--red); font-size: 12px;">${data.error}</div>`;
+                    return;
+                }
+                
+                redeemablePositions = data.positions || [];
+                const totalValue = data.total_value || 0;
+                const count = data.count || 0;
+                
+                countEl.textContent = `(${count} 个)`;
+                valueEl.textContent = '$' + totalValue.toFixed(2);
+                
+                if (count === 0) {
+                    positionsEl.innerHTML = `<div style="color: var(--text2); font-size: 12px; text-align: center;">暂无可 redeem 的 positions</div>`;
+                    document.getElementById('redeemBtn').disabled = true;
+                    document.getElementById('redeemBtn').style.opacity = '0.5';
+                } else {
+                    document.getElementById('redeemBtn').disabled = false;
+                    document.getElementById('redeemBtn').style.opacity = '1';
+                    
+                    positionsEl.innerHTML = redeemablePositions.map(p => `
+                        <div style="display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid var(--border); font-size: 12px;">
+                            <div>
+                                <a href="https://polymarket.com/event/${p.event_slug}" target="_blank" class="market-link" style="font-weight: 600;">
+                                    ${p.title.slice(0, 40)}${p.title.length > 40 ? '...' : ''} 🔗
+                                </a>
+                                <span class="badge ${p.outcome.toLowerCase()}" style="margin-left: 8px;">${p.outcome}</span>
+                            </div>
+                            <div style="color: var(--green); font-weight: 600;">$${p.current_value.toFixed(2)}</div>
+                        </div>
+                    `).join('');
+                }
+            } catch (e) {
+                console.error('加载 redeemable 失败:', e);
+                countEl.textContent = '(错误)';
+                positionsEl.innerHTML = `<div style="color: var(--red); font-size: 12px;">加载失败</div>`;
+            }
+        }
+        
+        async function redeemAll() {
+            if (redeemablePositions.length === 0) {
+                showToast('warning', '无可 Redeem', '没有可 redeem 的 positions');
+                return;
+            }
+            
+            addLog('info', '💎', `开始 Redeem ${redeemablePositions.length} 个仓位`);
+            
+            const btn = document.getElementById('redeemBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ 处理中...';
+            
+            try {
+                const res = await fetch('/api/redeem', { method: 'POST' });
+                const result = await res.json();
+                
+                if (result.success) {
+                    showToast('success', 'Redeem 完成', result.message, 8000);
+                    addLog('success', '✅', 'Redeem 完成', result.message);
+                    
+                    // 刷新列表
+                    refreshRedeemable();
+                    refreshAllPositions();
+                } else {
+                    showToast('error', 'Redeem 失败', result.message);
+                    addLog('error', '❌', 'Redeem 失败', result.message);
+                }
+            } catch (e) {
+                console.error('Redeem 失败:', e);
+                showToast('error', 'Redeem 失败', e.message);
+                addLog('error', '❌', 'Redeem 异常', e.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '💰 Redeem All';
+            }
+        }
+        
+        // 所有持仓相关
+        let allPositionsData = [];
+        
+        async function refreshAllPositions() {
+            const countEl = document.getElementById('positionsCount');
+            const valueEl = document.getElementById('positionsValue');
+            const pnlEl = document.getElementById('positionsPnl');
+            const listEl = document.getElementById('allPositions');
+            
+            countEl.textContent = '(加载中...)';
+            
+            try {
+                const res = await fetch('/api/positions/all');
+                const data = await res.json();
+                
+                if (data.error) {
+                    countEl.textContent = '(错误)';
+                    listEl.innerHTML = `<div style="color: var(--red); font-size: 12px;">${data.error}</div>`;
+                    return;
+                }
+                
+                allPositionsData = data.positions || [];
+                const totalValue = data.total_value || 0;
+                const totalPnl = data.total_pnl || 0;
+                const count = data.count || 0;
+                const redeemableCount = data.redeemable_count || 0;
+                
+                countEl.textContent = `(${count} 个${redeemableCount > 0 ? `, ${redeemableCount} 可Redeem` : ''})`;
+                valueEl.textContent = '$' + totalValue.toFixed(2);
+                pnlEl.textContent = (totalPnl >= 0 ? '+' : '') + '$' + totalPnl.toFixed(2);
+                pnlEl.style.color = totalPnl >= 0 ? 'var(--green)' : 'var(--red)';
+                
+                if (count === 0) {
+                    listEl.innerHTML = `<div style="color: var(--text2); font-size: 12px; text-align: center;">暂无持仓</div>`;
+                    document.getElementById('sellAllBtn').disabled = true;
+                    document.getElementById('sellAllBtn').style.opacity = '0.5';
+                } else {
+                    // 检查是否有可卖出的（非 redeemable 且数量 >= 1）
+                    const sellable = allPositionsData.filter(p => !p.redeemable && p.size >= 1);
+                    document.getElementById('sellAllBtn').disabled = sellable.length === 0;
+                    document.getElementById('sellAllBtn').style.opacity = sellable.length > 0 ? '1' : '0.5';
+                    
+                    listEl.innerHTML = `
+                        <table style="width: 100%; font-size: 12px; border-collapse: collapse;">
+                            <thead>
+                                <tr style="color: var(--text2); border-bottom: 1px solid var(--border);">
+                                    <th style="text-align: left; padding: 8px 4px;">币种</th>
+                                    <th style="text-align: left; padding: 8px 4px;">市场</th>
+                                    <th style="text-align: center; padding: 8px 4px;">方向</th>
+                                    <th style="text-align: right; padding: 8px 4px;">数量</th>
+                                    <th style="text-align: right; padding: 8px 4px;">买入价</th>
+                                    <th style="text-align: right; padding: 8px 4px;">现价</th>
+                                    <th style="text-align: right; padding: 8px 4px;">价值</th>
+                                    <th style="text-align: right; padding: 8px 4px;">盈亏</th>
+                                    <th style="text-align: center; padding: 8px 4px;">状态</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${allPositionsData.map(p => {
+                                    const pnlColor = p.pnl >= 0 ? 'var(--green)' : 'var(--red)';
+                                    const pnlSign = p.pnl >= 0 ? '+' : '';
+                                    const status = p.redeemable ? '<span style="color: var(--green);">✅ 可Redeem</span>' : 
+                                                   (p.size < 1 ? '<span style="color: var(--text2);">⚠️ 数量少</span>' : '<span style="color: var(--blue);">📈 持有中</span>');
+                                    const title = p.title.replace(/Bitcoin|Ethereum|Solana|XRP/g, '').replace('Up or Down -', '').trim();
+                                    
+                                    // 从标题提取币种
+                                    let coinTag = '';
+                                    if (/Bitcoin/i.test(p.title)) coinTag = 'BTC';
+                                    else if (/Ethereum/i.test(p.title)) coinTag = 'ETH';
+                                    else if (/Solana/i.test(p.title)) coinTag = 'SOL';
+                                    else if (/XRP/i.test(p.title)) coinTag = 'XRP';
+                                    
+                                    // 通过 asset 匹配交易记录确定策略周期和模式
+                                    const matchedIntervals = new Set();
+                                    const matchedModes = new Set();
+                                    allTrades.forEach(t => {
+                                        if (t.asset === p.asset) {
+                                            matchedIntervals.add(t._interval);
+                                            matchedModes.add((t.strategy_mode || 'trend') === 'reverse' ? 'reverse' : 'trend');
+                                        }
+                                    });
+                                    const intervalTags = Array.from(matchedIntervals).map(iv =>
+                                        iv === '5m' ? '<span class="badge interval-5m">5m</span>' : '<span class="badge interval-15m">15m</span>'
+                                    ).join(' ');
+                                    const modeTags = Array.from(matchedModes).map(mode =>
+                                        mode === 'reverse' ? '<span class="badge mode-reverse">反转</span>' : '<span class="badge mode-trend">顺势</span>'
+                                    ).join(' ');
+                                    
+                                    const coinColors = { BTC: '#f7931a', ETH: '#627eea', SOL: '#9945ff', XRP: '#23292f' };
+                                    const coinBgColors = { BTC: 'rgba(247,147,26,0.15)', ETH: 'rgba(98,126,234,0.15)', SOL: 'rgba(153,69,255,0.15)', XRP: 'rgba(35,41,47,0.25)' };
+                                    const coinHtml = coinTag
+                                        ? `<span style="display:inline-block;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${coinBgColors[coinTag]};color:${coinColors[coinTag]};">${coinTag}</span>`
+                                        : '<span style="color:var(--text2);font-size:11px;">--</span>';
+                                    
+                                    return `
+                                        <tr style="border-bottom: 1px solid var(--border);">
+                                            <td style="padding: 8px 4px; white-space: nowrap;">
+                                                ${coinHtml}
+                                                ${intervalTags || ''}
+                                                ${modeTags || ''}
+                                            </td>
+                                            <td style="padding: 8px 4px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${p.title}">
+                                                <a href="https://polymarket.com/event/${p.event_slug}" target="_blank" class="market-link">
+                                                    ${title.slice(0, 30)}${title.length > 30 ? '...' : ''} 🔗
+                                                </a>
+                                            </td>
+                                            <td style="text-align: center; padding: 8px 4px;">
+                                                <span class="badge ${p.outcome.toLowerCase()}">${p.outcome}</span>
+                                            </td>
+                                            <td style="text-align: right; padding: 8px 4px;">${p.size.toFixed(2)}</td>
+                                            <td style="text-align: right; padding: 8px 4px;">${(p.avg_price * 100).toFixed(1)}¢</td>
+                                            <td style="text-align: right; padding: 8px 4px;">${(p.cur_price * 100).toFixed(1)}¢</td>
+                                            <td style="text-align: right; padding: 8px 4px; font-weight: 600;">$${p.current_value.toFixed(2)}</td>
+                                            <td style="text-align: right; padding: 8px 4px; color: ${pnlColor}; font-weight: 600;">
+                                                ${pnlSign}$${p.pnl.toFixed(2)}<br>
+                                                <span style="font-size: 10px;">(${pnlSign}${p.pnl_pct.toFixed(1)}%)</span>
+                                            </td>
+                                            <td style="text-align: center; padding: 8px 4px;">${status}</td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    `;
+                }
+            } catch (e) {
+                console.error('加载持仓失败:', e);
+                countEl.textContent = '(错误)';
+                listEl.innerHTML = `<div style="color: var(--red); font-size: 12px;">加载失败</div>`;
+            }
+        }
+        
+        async function sellAllPositions() {
+            const sellable = allPositionsData.filter(p => !p.redeemable && p.size >= 1);
+            if (sellable.length === 0) {
+                showToast('warning', '无可卖出', '没有可卖出的持仓\n可 redeem 的请使用 Redeem 功能');
+                return;
+            }
+            
+            const totalValue = sellable.reduce((sum, p) => sum + p.current_value, 0);
+            const confirmed = await showConfirm(
+                '确认卖出',
+                `确定要卖出 ${sellable.length} 个持仓吗？\n\n预计回收约 $${totalValue.toFixed(2)}\n\n⚠️ 卖出价格会比当前价格低约 3%`,
+                { danger: true, confirmText: '确认卖出' }
+            );
+            
+            if (!confirmed) return;
+            
+            addLog('info', '💸', `开始卖出 ${sellable.length} 个持仓`, `预估价值 $${totalValue.toFixed(2)}`);
+            
+            const btn = document.getElementById('sellAllBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ 卖出中...';
+            
+            try {
+                const res = await fetch('/api/sell-all', { method: 'POST' });
+                const result = await res.json();
+                
+                // 构建详情信息
+                let details = '';
+                let successCount = 0;
+                let failCount = 0;
+                
+                if (result.orders && result.orders.length > 0) {
+                    for (const order of result.orders) {
+                        if (order.success) {
+                            successCount++;
+                            addLog('success', '✅', `卖出成功: ${order.outcome}`, `${order.size.toFixed(2)} @ ${(order.price * 100).toFixed(1)}¢`);
+                        } else {
+                            failCount++;
+                            details += `❌ ${order.title} ${order.outcome}`;
+                            if (order.error) details += `: ${order.error}`;
+                            details += '\n';
+                            addLog('error', '❌', `卖出失败: ${order.outcome}`, order.error);
+                        }
+                    }
+                }
+                
+                if (successCount > 0 && failCount === 0) {
+                    showToast('success', '卖出完成', `成功卖出 ${successCount} 个持仓\n预计回收 $${result.total_value?.toFixed(2) || '0.00'}`, 8000);
+                } else if (successCount > 0 && failCount > 0) {
+                    showToast('warning', '部分成功', `成功 ${successCount} 个，失败 ${failCount} 个\n\n${details}`, 10000);
+                } else {
+                    showToast('error', '卖出失败', details || result.message, 10000);
+                }
+                
+                // 刷新列表
+                refreshAllPositions();
+                refreshRedeemable();
+            } catch (e) {
+                console.error('卖出失败:', e);
+                showToast('error', '卖出失败', e.message);
+                addLog('error', '❌', 'Sell All 异常', e.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '💸 Sell All';
+            }
+        }
+        
+        // 🔧 新增：展开/收起事件详情
+        function toggleEventDetails(tradeId) {
+            const row = document.getElementById(`events-${tradeId}`);
+            if (row) {
+                const isHidden = row.style.display === 'none';
+                row.style.display = isHidden ? 'table-row' : 'none';
+                // ★ 记录展开状态
+                if (isHidden) {
+                    expandedTrades.add(tradeId);
+                } else {
+                    expandedTrades.delete(tradeId);
+                }
+                // 更新按钮图标
+                const btn = document.querySelector(`tr[data-trade-id="${tradeId}"] button`);
+                if (btn) {
+                    btn.textContent = isHidden ? '▲' : '▼';
+                }
+            }
+        }
+        
+        function addLog(type, icon, message, details) {
+            console.log(`[${type}] ${icon} ${message}`, details || '');
+        }
+        
+        // ========== WebSocket 连接 ==========
+        let ws = null;
+        let wsReconnectTimer = null;
+        let wsConnectTimeout = null;
+        let wsReconnecting = false;
+        
+        function connectWebSocket() {
+            // 防止重复重连
+            if (wsReconnecting) return;
+            wsReconnecting = true;
+            
+            // 清理旧连接和定时器
+            if (wsReconnectTimer) {
+                clearTimeout(wsReconnectTimer);
+                wsReconnectTimer = null;
+            }
+            if (wsConnectTimeout) {
+                clearTimeout(wsConnectTimeout);
+                wsConnectTimeout = null;
+            }
+            
+            // 清理旧 WebSocket
+            if (ws) {
+                ws.onopen = ws.onclose = ws.onerror = ws.onmessage = null;
+                if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+                    ws.close();
+                }
+            }
+            
+            console.log('🔌 WebSocket 正在连接...');
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${location.host}/ws/orderbook`);
+            
+            // 握手超时检测 (8秒)
+            wsConnectTimeout = setTimeout(() => {
+                if (ws && ws.readyState === WebSocket.CONNECTING) {
+                    console.warn('⚠️ WebSocket 握手超时，强制重连');
+                    ws.close();
+                }
+            }, 8000);
+            
+            ws.onopen = () => {
+                clearTimeout(wsConnectTimeout);
+                wsReconnecting = false;
+                console.log('✅ WebSocket 已连接');
+            };
+            
+            ws.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+                    // 收到交易事件时刷新列表
+                    if (msg.type === 'trend_trade') {
+                        loadTrades();
+                        loadStats();
+                    }
+                } catch (e) {
+                    // 忽略解析错误
+                }
+            };
+            
+            ws.onclose = (e) => {
+                clearTimeout(wsConnectTimeout);
+                wsReconnecting = false;
+                console.log(`🔴 WebSocket 断开 (code=${e.code}, reason=${e.reason || '无'})`);
+                // 5 秒后重连
+                wsReconnectTimer = setTimeout(connectWebSocket, 5000);
+            };
+            
+            ws.onerror = (e) => {
+                console.error('❌ WebSocket 错误:', e);
+                // onerror 后通常会触发 onclose，无需在此重连
+            };
+        }
+        
+        // 初始化：先加载交易记录，再加载持仓（持仓需要交易数据来匹配策略标签）
+        loadTrades().then(() => refreshAllPositions());
+        loadStats();
+        checkApprovals();
+        refreshRedeemable();
+        
+        if (isEmbedded) {
+            // iframe 模式：不开 WS、不轮询，监听父页面 postMessage 来刷新
+            window.addEventListener('message', (event) => {
+                if (event.data && event.data.type === 'refreshTrades') {
+                    console.log('📨 收到父页面刷新通知');
+                    loadTrades();
+                    loadStats();
+                }
+            });
+            console.log('📦 iframe 模式：使用 postMessage 刷新');
+            setInterval(refreshRedeemable, 60000);
+            setInterval(refreshAllPositions, 10000);
+            setInterval(checkApprovals, 60000);
+        } else {
+            // 独立页面模式：保留原有 WS + 轮询
+            connectWebSocket();
+            setInterval(() => {
+                loadTrades();
+                loadStats();
+            }, 5000);
+            setInterval(refreshRedeemable, 60000);
+            setInterval(refreshAllPositions, 10000);
+            setInterval(checkApprovals, 60000);
+        }
+    </script>
+</body>
+</html>
