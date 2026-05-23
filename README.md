@@ -2,6 +2,23 @@
 
 ![PolyBot poster](assets/polybot-poster.png)
 
+<p align="center">
+  <img alt="Rust 1.88+" src="https://img.shields.io/badge/Rust-1.88%2B-orange?logo=rust">
+  <img alt="Polymarket CLOB v2" src="https://img.shields.io/badge/Polymarket-CLOB%20v2-22c55e">
+  <img alt="Axum" src="https://img.shields.io/badge/Web-Axum-0ea5e9">
+  <img alt="Paper trading" src="https://img.shields.io/badge/Mode-Paper%20Trading%20First-f59e0b">
+  <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#system-map">System Map</a> ·
+  <a href="#security-notes">Security</a> ·
+  <a href="#polybot-中文说明">中文说明</a>
+</p>
+
 PolyBot is a local Rust/Axum web console and automation bot for Polymarket
 UP/DOWN markets. It watches 5-minute and 15-minute BTC, ETH, SOL, and XRP
 markets, streams prices and order books, and can run trend or reverse
@@ -9,6 +26,19 @@ strategies in paper mode or real trading mode.
 
 > Trading is risky. This project is software only, not financial advice. Keep
 > paper trading enabled until you understand every setting and endpoint.
+
+## Table of Contents
+
+- [Screenshot](#screenshot)
+- [Features](#features)
+- [Quick Start](#quick-start)
+- [Configuration](#configuration)
+- [Runtime Data](#runtime-data)
+- [System Map](#system-map)
+- [Project Layout](#project-layout)
+- [Checks](#checks)
+- [Security Notes](#security-notes)
+- [中文说明](#polybot-中文说明)
 
 ## Screenshot
 
@@ -34,6 +64,17 @@ preview mode, with wallet and secret-bearing fields masked.
 - Proxy and Shadowsocks helper controls.
 - Telegram notifications.
 - Optional OnchainOS order execution backend.
+
+## At a Glance
+
+| Area | What PolyBot Provides |
+| --- | --- |
+| Markets | BTC, ETH, SOL, XRP UP/DOWN markets |
+| Intervals | 15-minute and 5-minute windows |
+| Modes | Trend, reverse, manual trade, paper trading |
+| Data feeds | Chainlink prices, Polymarket CLOB v2 order books, user channel fills |
+| Wallet ops | Balance, positions, approvals, redeem, sell-all, wrap, unwrap |
+| Ops helpers | Proxy, Shadowsocks, Telegram alerts, local logs |
 
 ## Quick Start
 
@@ -118,6 +159,24 @@ examples/arb_strategy/data/trades.example.json
 ss-config.example.json
 ```
 
+## System Map
+
+```mermaid
+flowchart LR
+    browser["Browser Dashboard"] --> axum["Axum Web Server"]
+    axum --> state["Shared App State"]
+    state --> strategies["Trend / Reverse Strategies"]
+    state --> wallet["Wallet + Funding Tools"]
+    state --> api["HTTP API + WebSockets"]
+    price["Chainlink Price Stream"] --> state
+    orderbook["Polymarket CLOB v2 Order Books"] --> state
+    userws["Polymarket User Channel"] --> state
+    strategies --> clob["Authenticated CLOB Client"]
+    wallet --> polygon["Polygon RPC"]
+    clob --> polymarket["Polymarket CLOB"]
+    api --> browser
+```
+
 ## Project Layout
 
 ```text
@@ -180,6 +239,19 @@ runtime risk.
   disabled. Review the dashboard state before enabling a strategy or clicking a
   manual trade button.
 
+<details>
+<summary>Publish safety checklist</summary>
+
+- `.env` is ignored.
+- Runtime JSON files under `examples/arb_strategy/data/` are ignored.
+- `ss-config.json` is ignored.
+- Local logs are ignored.
+- README screenshots use public preview mode and masked wallet fields.
+- Only `.env.example`, `*.example.json`, screenshots, and source files are
+  intended for GitHub.
+
+</details>
+
 ---
 
 # PolyBot 中文说明
@@ -187,6 +259,14 @@ runtime risk.
 PolyBot 是一个本地运行的 Polymarket UP/DOWN 策略机器人和 Rust/Axum Web 控制台。它监控
 BTC、ETH、SOL、XRP 的 5 分钟和 15 分钟市场，实时读取 Chainlink 价格、Polymarket CLOB v2
 订单簿，并支持趋势策略、反转策略、模拟交易和实盘交易。
+
+## 中文目录
+
+- [功能](#功能)
+- [快速启动](#快速启动-1)
+- [敏感数据](#敏感数据)
+- [架构](#架构)
+- [验证](#验证)
 
 ## 功能
 
@@ -204,6 +284,17 @@ BTC、ETH、SOL、XRP 的 5 分钟和 15 分钟市场，实时读取 Chainlink �
 - 代理和 Shadowsocks 辅助控制。
 - Telegram 通知。
 - 可选 OnchainOS 下单后端。
+
+## 功能矩阵
+
+| 模块 | 内容 |
+| --- | --- |
+| 市场 | BTC、ETH、SOL、XRP UP/DOWN |
+| 周期 | 15 分钟、5 分钟 |
+| 模式 | 趋势、反转、手动、模拟交易 |
+| 数据 | Chainlink 价格、CLOB v2 订单簿、用户成交频道 |
+| 钱包 | 余额、持仓、授权、redeem、sell-all、wrap/unwrap |
+| 运维 | 代理、Shadowsocks、Telegram、本地日志 |
 
 ## 快速启动
 
